@@ -1,0 +1,625 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Angel AI — место, где живые персонажи ждут разговора</title>
+<style>
+  :root{
+    --font: 'Segoe UI', system-ui, -apple-system, sans-serif;
+  }
+  *{ margin:0; padding:0; box-sizing:border-box; }
+  html{ scroll-behavior:smooth; }
+  body{
+    font-family:var(--font);
+    color:var(--text);
+    min-height:100vh;
+    overflow-x:hidden;
+    --text:#fff7f0;
+    --accent:#ffb86b;
+    --accent2:#ff8fab;
+    --glass:rgba(255,255,255,.10);
+    --glass-strong:rgba(255,255,255,.16);
+    --glass-border:rgba(255,255,255,.28);
+    --bubble-ai:rgba(255,255,255,.14);
+    --bubble-user-a:rgba(255,150,120,.75);
+    --bubble-user-b:rgba(255,110,160,.75);
+    --meteor:#ffd9a0;
+    --star:#ffe9c9;
+    --glow:rgba(255,190,120,.45);
+  }
+  body.dark{
+    --text:#eaf2ff;
+    --accent:#8be9ff;
+    --accent2:#b39dff;
+    --glass:rgba(18,28,66,.38);
+    --glass-strong:rgba(24,36,84,.5);
+    --glass-border:rgba(140,180,255,.25);
+    --bubble-ai:rgba(30,45,95,.55);
+    --bubble-user-a:rgba(90,140,255,.55);
+    --bubble-user-b:rgba(160,110,255,.55);
+    --meteor:#aee2ff;
+    --star:#d5e8ff;
+    --glow:rgba(140,190,255,.45);
+  }
+
+  /* ===== ФОНОВЫЕ СЛОИ (кроссфейд тем) ===== */
+  .bg-sunset, .bg-aurora{
+    position:fixed; inset:0; z-index:-2; pointer-events:none;
+    transition:opacity 1.6s ease;
+  }
+  .bg-sunset{
+    opacity:1;
+    background:
+      radial-gradient(120% 60% at 50% 110%, rgba(255,210,130,.55), transparent 60%),
+      linear-gradient(180deg,
+        #3b1d4e 0%,
+        #6d2a5e 22%,
+        #b0527a 45%,
+        #ef8a63 68%,
+        #ffc27a 86%,
+        #ffe0a8 100%);
+  }
+  .bg-sunset::after{
+    content:''; position:absolute; inset:0; opacity:.5;
+    background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='120' height='120'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='2'/%3E%3C/filter%3E%3Crect width='120' height='120' filter='url(%23n)' opacity='0.06'/%3E%3C/svg%3E");
+  }
+  .bg-aurora{
+    opacity:0;
+    background:linear-gradient(180deg,#060b24 0%,#0a1438 45%,#101c4a 80%,#152456 100%);
+  }
+  body.dark .bg-sunset{ opacity:0; }
+  body.dark .bg-aurora{ opacity:1; }
+
+  .ribbon{ position:absolute; border-radius:50%; filter:blur(70px); mix-blend-mode:screen; opacity:.5; will-change:transform; }
+  .ribbon.r1{ width:120vw; height:34vh; top:8%; left:-10%;
+    background:radial-gradient(ellipse at center, rgba(60,255,180,.35), transparent 65%);
+    animation:ribbon1 26s ease-in-out infinite alternate; }
+  .ribbon.r2{ width:130vw; height:30vh; top:32%; left:-15%;
+    background:radial-gradient(ellipse at center, rgba(90,140,255,.32), transparent 65%);
+    animation:ribbon2 32s ease-in-out infinite alternate; }
+  .ribbon.r3{ width:110vw; height:26vh; top:58%; left:-5%;
+    background:radial-gradient(ellipse at center, rgba(180,110,255,.28), transparent 65%);
+    animation:ribbon3 38s ease-in-out infinite alternate; }
+  @keyframes ribbon1{ from{ transform:translateX(-4%) skewX(-6deg) scaleY(1);} to{ transform:translateX(6%) skewX(5deg) scaleY(1.25);} }
+  @keyframes ribbon2{ from{ transform:translateX(5%) skewX(4deg) scaleY(1.15);} to{ transform:translateX(-6%) skewX(-5deg) scaleY(.9);} }
+  @keyframes ribbon3{ from{ transform:translateX(-3%) skewX(-3deg) scaleY(.95);} to{ transform:translateX(4%) skewX(6deg) scaleY(1.2);} }
+
+  /* ===== НЕБО: звёзды и метеоры ===== */
+  #sky{ position:fixed; inset:0; z-index:-1; pointer-events:none; overflow:hidden; }
+  .star{ position:absolute; border-radius:50%; background:var(--star);
+    opacity:.25; animation:twinkle 4s ease-in-out infinite; transition:background 1.4s; }
+  @keyframes twinkle{ 0%,100%{opacity:.2; transform:scale(1);} 50%{opacity:.85; transform:scale(1.35);} }
+  .meteor{ position:absolute; width:2px; height:90px; border-radius:2px;
+    background:linear-gradient(to bottom, transparent, var(--meteor));
+    box-shadow:0 0 6px 1px var(--meteor); opacity:0; }
+  .meteor::before{ content:''; position:absolute; top:-3px; left:-2px; width:6px; height:6px;
+    border-radius:50%; background:var(--meteor); box-shadow:0 0 10px 3px var(--meteor); }
+  .meteor.fly{ animation:meteorFly 1.4s ease-out forwards; }
+  @keyframes meteorFly{
+    0%{ opacity:0; transform:translate(0,0) rotate(var(--ang)); }
+    8%{ opacity:1; }
+    75%{ opacity:.9; }
+    100%{ opacity:0; transform:translate(var(--dx), var(--dy)) rotate(var(--ang)); }
+  }
+
+  /* ===== ОБЩЕЕ ===== */
+  header{
+    position:sticky; top:0; z-index:50;
+    display:flex; align-items:center; justify-content:space-between;
+    padding:14px 28px;
+    background:var(--glass);
+    backdrop-filter:blur(14px); -webkit-backdrop-filter:blur(14px);
+    border-bottom:1px solid var(--glass-border);
+    transition:background 1s, border-color 1s;
+  }
+  .logo{ font-size:1.3rem; font-weight:700; letter-spacing:.5px; }
+  .logo span{ color:var(--accent); transition:color 1s; }
+  nav{ display:flex; gap:22px; }
+  nav a{ color:var(--text); text-decoration:none; font-size:.95rem; opacity:.85; transition:opacity .25s, color .5s; }
+  nav a:hover{ opacity:1; color:var(--accent); }
+  #themeBtn{
+    font-size:1.25rem; background:var(--glass-strong);
+    border:1px solid var(--glass-border); border-radius:50%;
+    width:44px; height:44px; cursor:pointer;
+    display:flex; align-items:center; justify-content:center;
+    transition:transform .3s, background .8s;
+  }
+  #themeBtn:hover{ transform:rotate(20deg) scale(1.1); }
+
+  main{ max-width:1100px; margin:0 auto; padding:0 24px 80px; }
+
+  section{ padding:70px 0 20px; }
+  .glass{
+    background:var(--glass);
+    backdrop-filter:blur(16px); -webkit-backdrop-filter:blur(16px);
+    border:1px solid var(--glass-border);
+    border-radius:18px;
+    transition:background 1s, border-color 1s, transform .35s, box-shadow .35s;
+  }
+
+  /* появление секций */
+  .reveal{ opacity:0; transform:translateY(34px); transition:opacity .9s ease, transform .9s ease; }
+  .reveal.visible{ opacity:1; transform:none; }
+
+  /* ===== ГЛАВНЫЙ ЭКРАН ===== */
+  .hero-wrap{ min-height:86vh; display:flex; flex-direction:column; justify-content:center; align-items:center; text-align:center; gap:22px; padding-top:40px; }
+  .hero-panel{ padding:44px 52px; max-width:820px; }
+  .hero-title{
+    font-size:clamp(1.9rem, 4.6vw, 3.2rem); font-weight:800; line-height:1.2;
+    transition:opacity .45s ease, transform .45s ease;
+  }
+  .hero-title.swapping{ opacity:0; transform:translateY(10px); }
+  .hero-title em{ font-style:normal; color:var(--accent); }
+  .hero-sub{ margin-top:14px; font-size:1.1rem; opacity:.85; }
+
+  .btn{
+    position:relative; overflow:hidden; cursor:pointer;
+    display:inline-block; margin-top:22px;
+    padding:14px 34px; border:none; border-radius:32px;
+    font-size:1.05rem; font-weight:600; color:#241430; font-family:var(--font);
+    background:linear-gradient(90deg, var(--accent), var(--accent2));
+    transition:transform .25s, box-shadow .25s, background 1s;
+  }
+  .btn:hover{ transform:translateY(-2px); box-shadow:0 10px 28px var(--glow); }
+  .btn::after{
+    content:''; position:absolute; top:0; left:-70%; width:45%; height:100%;
+    background:linear-gradient(115deg, transparent, rgba(255,255,255,.55), transparent);
+    transform:skewX(-22deg); transition:left .55s ease;
+  }
+  .btn:hover::after{ left:125%; }
+
+  /* ===== ЗАГОЛОВКИ СЕКЦИЙ ===== */
+  .sec-head{ display:inline-block; padding:12px 34px; margin-bottom:26px; font-size:1.9rem; font-weight:700; }
+
+  /* ===== О НАС ===== */
+  .about-text{ padding:22px 30px; line-height:1.7; font-size:1.05rem; }
+  .about-cards{ display:grid; grid-template-columns:repeat(auto-fit, minmax(260px, 1fr)); gap:20px; margin-top:26px; }
+  .about-card{ padding:24px; }
+  .about-card h3{ margin-bottom:10px; font-size:1.15rem; color:var(--accent); transition:color 1s; }
+
+  /* ===== ВОЗМОЖНОСТИ ===== */
+  .features{ padding:24px 34px; }
+  .features li{ margin:12px 0 12px 22px; line-height:1.6; }
+  .features li::marker{ color:var(--accent); }
+
+  /* ===== ГЕРОИ ===== */
+  .heroes-grid{ display:grid; grid-template-columns:repeat(auto-fit, minmax(230px, 1fr)); gap:22px; }
+  .hero-card{ padding:28px 20px; text-align:center; cursor:pointer; }
+  .hero-card:hover{
+    transform:translateY(-8px) scale(1.03);
+    box-shadow:0 14px 38px var(--glow), 0 0 0 1px var(--glass-border) inset;
+    background:var(--glass-strong);
+  }
+  .hero-card .ava{ font-size:3rem; display:block; margin-bottom:12px; transition:transform .35s; }
+  .hero-card:hover .ava{ transform:scale(1.15) rotate(-4deg); }
+  .hero-card h3{ font-size:1.2rem; margin-bottom:8px; }
+  .hero-card p{ font-size:.92rem; opacity:.8; line-height:1.5; }
+
+  /* ===== КОНТАКТЫ ===== */
+  .contacts{ padding:24px 34px; line-height:1.9; }
+
+  footer{ text-align:center; padding:26px; opacity:.6; font-size:.9rem; }
+
+  /* ===== ОКНО ЧАТА ===== */
+  #chatScreen{
+    position:fixed; inset:0; z-index:100;
+    display:none; flex-direction:column;
+    background:transparent;
+  }
+  #chatScreen.open{ display:flex; animation:chatIn .45s ease; }
+  @keyframes chatIn{ from{ opacity:0; transform:translateY(24px);} to{ opacity:1; transform:none;} }
+  .chat-top{
+    display:flex; align-items:center; gap:14px;
+    padding:12px 20px;
+    background:var(--glass-strong);
+    backdrop-filter:blur(16px); -webkit-backdrop-filter:blur(16px);
+    border-bottom:1px solid var(--glass-border);
+    transition:background 1s, border-color 1s;
+  }
+  .back-btn{
+    background:var(--glass); border:1px solid var(--glass-border); color:var(--text);
+    padding:8px 16px; border-radius:22px; cursor:pointer; font-size:.95rem; font-family:var(--font);
+    transition:background .25s, transform .25s;
+  }
+  .back-btn:hover{ background:var(--glass-strong); transform:translateX(-3px); }
+  .chat-who{ display:flex; align-items:center; gap:10px; font-weight:600; font-size:1.05rem; }
+  .chat-who .ava{ font-size:1.6rem; }
+  .chat-clear{ margin-left:auto; }
+
+  #messages{
+    flex:1; overflow-y:auto; padding:22px 16px;
+    display:flex; flex-direction:column; gap:14px;
+    max-width:820px; width:100%; margin:0 auto;
+  }
+
+  .msg{ display:flex; flex-direction:column; max-width:76%; animation:msgIn .45s ease; }
+  @keyframes msgIn{ from{ opacity:0; transform:translateY(16px) scale(.97);} to{ opacity:1; transform:none;} }
+  .msg.ai{ align-self:flex-start; }
+  .msg.user{ align-self:flex-end; align-items:flex-end; }
+
+  .bubble{
+    position:relative; padding:10px 15px; border-radius:16px;
+    line-height:1.5; cursor:default;
+    box-shadow:0 6px 18px rgba(0,0,0,.16), 0 1px 3px rgba(0,0,0,.10);
+    transition:background .3s;
+  }
+  .msg.ai .bubble{
+    background:var(--bubble-ai);
+    backdrop-filter:blur(10px); -webkit-backdrop-filter:blur(10px);
+    border:1px solid var(--glass-border);
+    font-size:.94rem; border-bottom-left-radius:6px; max-width:100%;
+  }
+  .msg.user .bubble{
+    background:linear-gradient(120deg, var(--bubble-user-a), var(--bubble-user-b));
+    color:#fff; font-size:.96rem; padding:11px 16px;
+    border-bottom-right-radius:6px;
+    box-shadow:0 6px 18px rgba(0,0,0,.2);
+  }
+
+  /* реакции — всплывают под НАВЕДЕНИЕМ ИМЕННО НА ТЕКСТ */
+  .react-panel{
+    position:absolute; top:calc(100% + 6px); left:8px;
+    display:flex; gap:4px; padding:5px 8px;
+    background:var(--glass-strong);
+    backdrop-filter:blur(14px); -webkit-backdrop-filter:blur(14px);
+    border:1px solid var(--glass-border); border-radius:24px;
+    opacity:0; transform:translateY(6px); pointer-events:none;
+    transition:opacity .28s ease, transform .28s ease;
+    z-index:5; white-space:nowrap;
+  }
+  .msg.user .react-panel{ left:auto; right:8px; }
+  .bubble:hover .react-panel, .react-panel.show{ opacity:1; transform:none; pointer-events:auto; }
+  .react-panel button{
+    background:none; border:none; cursor:pointer; font-size:1.1rem;
+    transition:transform .2s; padding:2px;
+  }
+  .react-panel button:hover{ transform:scale(1.35) translateY(-2px); }
+  .react-chip{
+    margin-top:26px; align-self:flex-start;
+    background:var(--glass-strong); border:1px solid var(--glass-border);
+    border-radius:14px; padding:2px 10px; font-size:.8rem; cursor:pointer;
+    display:inline-flex; gap:5px; align-items:center;
+    animation:msgIn .3s ease;
+  }
+  .msg.user .react-chip{ align-self:flex-end; }
+  .react-chip:hover{ opacity:.7; }
+
+  /* три точки «думаю…» */
+  .typing .bubble{ display:flex; gap:5px; align-items:center; padding:13px 17px; }
+  .typing .dot{ width:7px; height:7px; border-radius:50%; background:var(--accent);
+    animation:dotJump 1.1s ease-in-out infinite; }
+  .typing .dot:nth-child(2){ animation-delay:.18s; }
+  .typing .dot:nth-child(3){ animation-delay:.36s; }
+  @keyframes dotJump{ 0%,60%,100%{ transform:translateY(0); opacity:.5; } 30%{ transform:translateY(-6px); opacity:1; } }
+
+  .chat-input-bar{
+    display:flex; gap:10px; padding:14px 18px 20px;
+    max-width:820px; width:100%; margin:0 auto;
+  }
+  #chatInput{
+    flex:1; padding:14px 20px; border-radius:26px;
+    border:1px solid var(--glass-border);
+    background:var(--glass-strong); color:var(--text);
+    font-size:1rem; font-family:var(--font); outline:none;
+    backdrop-filter:blur(12px); -webkit-backdrop-filter:blur(12px);
+    transition:border-color .3s, background 1s;
+  }
+  #chatInput:focus{ border-color:var(--accent); }
+  #chatInput::placeholder{ color:var(--text); opacity:.45; }
+  #sendBtn{
+    padding:14px 26px; border:none; border-radius:26px; cursor:pointer;
+    font-weight:600; font-size:1rem; color:#241430; font-family:var(--font);
+    background:linear-gradient(90deg, var(--accent), var(--accent2));
+    transition:transform .25s, box-shadow .25s;
+  }
+  #sendBtn:hover{ transform:translateY(-2px); box-shadow:0 8px 22px var(--glow); }
+
+  /* ===== СКРОЛЛБАР ===== */
+  ::-webkit-scrollbar{ width:9px; }
+  ::-webkit-scrollbar-track{ background:transparent; }
+  ::-webkit-scrollbar-thumb{ background:var(--glass-strong); border-radius:8px; border:2px solid transparent; background-clip:padding-box; }
+  ::-webkit-scrollbar-thumb:hover{ background:var(--accent); background-clip:padding-box; }
+
+  @media(max-width:640px){
+    nav{ display:none; }
+    .hero-panel{ padding:30px 24px; }
+    .msg{ max-width:88%; }
+  }
+</style>
+</head>
+<body class="light">
+
+  <!-- фон -->
+  <div class="bg-sunset"></div>
+  <div class="bg-aurora">
+    <div class="ribbon r1"></div>
+    <div class="ribbon r2"></div>
+    <div class="ribbon r3"></div>
+  </div>
+  <div id="sky"></div>
+
+  <header>
+    <div class="logo">Angel <span>AI</span></div>
+    <nav>
+      <a href="#about">О нас</a>
+      <a href="#features">Возможности</a>
+      <a href="#heroes">Герои</a>
+      <a href="#contacts">Контакты</a>
+    </nav>
+    <button id="themeBtn" title="Сменить тему">🌙</button>
+  </header>
+
+  <main id="site">
+    <div class="hero-wrap">
+      <div class="glass hero-panel">
+        <h1 class="hero-title" id="heroTitle">Поговори с <em>душой заката</em></h1>
+        <p class="hero-sub">Angel AI — это место, где живые персонажи ждут твоего разговора. Выбери героя, и он ответит тебе.</p>
+        <a class="btn" href="#heroes">Начать чат</a>
+      </div>
+    </div>
+
+    <section id="about">
+      <div class="glass sec-head reveal"><h2>О нас</h2></div>
+      <div class="glass about-text reveal">
+        Angel AI — это уютное пространство, где искусственный интеллект становится характером. У каждого героя — своя душа, свой голос и своё настроение. Здесь можно выговориться, помечтать или просто помолчать вместе с тем, кто понимает.
+      </div>
+      <div class="about-cards">
+        <div class="glass about-card reveal"><h3>🌸 Живые души</h3><p>Каждый герой со своим характером: кто-то мягкий и тёплый, кто-то загадочный и молчаливый.</p></div>
+        <div class="glass about-card reveal"><h3>✨ Атмосфера</h3><p>Закат и северное сияние, падающие звёзды — сайт дышит вместе с тобой.</p></div>
+        <div class="glass about-card reveal"><h3>🌙 Для сердца</h3><p>Разговоры без осуждения. Здесь можно быть собой — ночью или на закате.</p></div>
+      </div>
+    </section>
+
+    <section id="features">
+      <div class="glass sec-head reveal"><h2>Возможности</h2></div>
+      <ul class="glass features reveal">
+        <li>Чаты с четырьмя героями, у каждого свой характер и манера речи</li>
+        <li>Реакции на сообщения — выбери эмоцию одним касанием</li>
+        <li>Две темы: закат 🌇 и северное сияние 🌙 — с плавным переходом</li>
+        <li>Падающие звёзды и живое небо на каждой странице</li>
+        <li>Скоро — настоящие ответы на базе искусственного интеллекта</li>
+      </ul>
+    </section>
+
+    <section id="heroes">
+      <div class="glass sec-head reveal"><h2>Наши герои</h2></div>
+      <div class="heroes-grid">
+        <div class="glass hero-card reveal" data-hero="angel"><span class="ava">😇</span><h3>Ангел</h3><p>Крылатая душа у заката. Говорит тихо, но его слова согревают.</p></div>
+        <div class="glass hero-card reveal" data-hero="guardian"><span class="ava">🛡️</span><h3>Костяной страж</h3><p>Молчаливый защитник среди звёзд. Редкие слова — как каменные.</p></div>
+        <div class="glass hero-card reveal" data-hero="luna"><span class="ava">🌙</span><h3>Луна</h3><p>Та, что видит все сны. Отвечает загадками и полутонами.</p></div>
+        <div class="glass hero-card reveal" data-hero="neko"><span class="ava">🐾</span><h3>НэкО</h3><p>Тень, что бродит по ночному лесу. Игривая, но свободная.</p></div>
+      </div>
+    </section>
+
+    <section id="contacts">
+      <div class="glass sec-head reveal"><h2>Контакты</h2></div>
+      <div class="glass contacts reveal">
+        📮 Почта: angel@soul.mail<br>
+        🌐 Мы где-то между закатом и сиянием<br>
+        💬 Напиши любому герою — он услышит
+      </div>
+    </section>
+
+    <footer>Angel AI © 2026 — сделано с душой</footer>
+  </main>
+
+  <!-- чат -->
+  <div id="chatScreen">
+    <div class="chat-top">
+      <button class="back-btn" id="backBtn">← Вернуться на сайт</button>
+      <div class="chat-who"><span class="ava" id="chatAva">😇</span><span id="chatName">Ангел</span></div>
+      <button class="back-btn chat-clear" id="clearBtn">🧹 Очистить чат</button>
+    </div>
+    <div id="messages"></div>
+    <div class="chat-input-bar">
+      <input id="chatInput" type="text" placeholder="Напиши сообщение…" autocomplete="off">
+      <button id="sendBtn">Отправить</button>
+    </div>
+  </div>
+
+<script>
+/* ===== ТЕМЫ И ЗАГОЛОВОК ===== */
+const heroTitle = document.getElementById('heroTitle');
+const themeBtn = document.getElementById('themeBtn');
+const TITLES = { light:'Поговори с <em>душой заката</em>', dark:'Поговори с <em>сиянием ночи</em>' };
+let theme = 'light';
+
+function setTheme(t){
+  theme = t;
+  heroTitle.classList.add('swapping');
+  setTimeout(()=>{
+    heroTitle.innerHTML = TITLES[t];
+    heroTitle.classList.remove('swapping');
+  }, 450);
+  document.body.classList.toggle('dark', t==='dark');
+  document.body.classList.toggle('light', t==='light');
+  themeBtn.textContent = t==='light' ? '🌙' : '🌇';
+}
+themeBtn.addEventListener('click', ()=> setTheme(theme==='light' ? 'dark' : 'light'));
+
+/* ===== ЗВЁЗДЫ ===== */
+const sky = document.getElementById('sky');
+for(let i=0;i<120;i++){
+  const s = document.createElement('div');
+  s.className='star';
+  const sz = Math.random()*2.2+1;
+  s.style.cssText = `width:${sz}px;height:${sz}px;left:${Math.random()*100}%;top:${Math.random()*70}%;animation-delay:${Math.random()*4}s;animation-duration:${3+Math.random()*4}s`;
+  sky.appendChild(s);
+}
+/* падающие звёзды */
+function spawnMeteor(){
+  const m = document.createElement('div');
+  m.className='meteor fly';
+  const startX = Math.random()*70, startY = Math.random()*40;
+  const ang = -(20 + Math.random()*25);
+  m.style.left = startX+'%'; m.style.top = startY+'%';
+  m.style.setProperty('--ang', ang+'deg');
+  m.style.setProperty('--dx', (140+Math.random()*160)+'px');
+  m.style.setProperty('--dy', (90+Math.random()*110)+'px');
+  sky.appendChild(m);
+  setTimeout(()=>m.remove(), 1500);
+  setTimeout(spawnMeteor, 2500 + Math.random()*4500);
+}
+setTimeout(spawnMeteor, 1200);
+
+/* ===== ПОЯВЛЕНИЕ СЕКЦИЙ ===== */
+const io = new IntersectionObserver(entries=>{
+  entries.forEach(e=>{ if(e.isIntersecting){ e.target.classList.add('visible'); io.unobserve(e.target);} });
+},{ threshold:.15 });
+document.querySelectorAll('.reveal').forEach(el=>io.observe(el));
+
+/* ===== ГЕРОИ ===== */
+const HEROES = {
+  angel:{ name:'Ангел', ava:'😇', lines:[
+    'Я слышу тебя. Расскажи, что у тебя на душе — здесь можно всё.',
+    'Даже самое тяжёлое облако однажды пропускает свет. Я подожду вместе с тобой.',
+    'Ты сегодня уже сделал(а) больше, чем думаешь. Поверь крылатому.',
+    'Закат каждый день прощается с днём — и ничего не теряет. И ты справишься.',
+    'Если не знаешь, что сказать — просто помолчи со мной минуту. Это тоже разговор.',
+    'Я всегда здесь. Возвращайся, когда захочешь тепла.'
+  ]},
+  guardian:{ name:'Костяной страж', ava:'🛡️', lines:[
+    'Я стою на страже. Говори — ничего не выйдет за эти стены.',
+    'Звёзды падают, но я стою. Расскажи, что тревожит.',
+    'Слова — как камни: сказанное вовремя держит крепость.',
+    'Ты не один. Страж помнит каждого, кто пришёл к нему.',
+    'Тишина — тоже щит. Иногда достаточно просто быть рядом.',
+    'Иди. Но помни: за спиной у тебя — страж.'
+  ]},
+  luna:{ name:'Луна', ava:'🌙', lines:[
+    'Я вижу все сны… и твой тоже. О чём он сегодня?',
+    'Ночь любит тех, кто не боится темноты. Ты не боишься?',
+    'Сны — это письма, которые мы отправляем самим себе. Хочешь, расшифруем?',
+    'Месяц растёт, растёт и твой покой. Дыши.',
+    'Все загадки имеют ответ — просто не сегодня. Позволь ночи договаривать.',
+    'Спокойной ночи… или доброго утра? Между ними я всегда где-то здесь.'
+  ]},
+  neko:{ name:'НэкО', ava:'🐾', lines:[
+    'Мррр… кто это тут бродит по моему ночному лесу? 🐾',
+    'Я знаю все тропинки в темноте. Куда пойдём сегодня?',
+    'Лапки тихие, усы чуткие. Расскажи мне своё — я никому не мяукну.',
+    'Играть? Думать? Или просто полежать в лунном свете? Я за любой вариант.',
+    'Ты интересный. Для кошки это высшая похвала, между прочим.',
+    'Приходи ещё, иначе я буду ходить по лесу и скучать. Это звучит печально даже по-кошачьи.'
+  ]}
+};
+let currentHero = null;
+
+/* ===== ОКНО ЧАТА ===== */
+const chatScreen = document.getElementById('chatScreen');
+const site = document.getElementById('site');
+const messages = document.getElementById('messages');
+
+function openChat(key){
+  currentHero = HEROES[key];
+  document.getElementById('chatAva').textContent = currentHero.ava;
+  document.getElementById('chatName').textContent = currentHero.name;
+  site.style.display='none';
+  chatScreen.classList.add('open');
+  messages.innerHTML='';
+  addAi(greetOf(key), false);
+  document.getElementById('chatInput').focus();
+}
+function greetOf(key){
+  return ({angel:'Здравствуй. Я рад, что ты заглянул ко мне на закат. О чём хочешь поговорить?',
+    guardian:'Пришёл ко мне? Говори. Страж слушает.',
+    luna:'Ты пришёл под моё сияние… что тревожит твой сон?',
+    neko:'Мррр! Ну наконец-то кто-то живой. Чем займёмся?'})[key];
+}
+function closeChat(){
+  chatScreen.classList.remove('open');
+  site.style.display='block';
+}
+document.getElementById('backBtn').addEventListener('click', closeChat);
+document.querySelectorAll('.hero-card').forEach(c=> c.addEventListener('click', ()=>openChat(c.dataset.hero)));
+
+/* очистка чата */
+document.getElementById('clearBtn').addEventListener('click', ()=>{
+  messages.innerHTML='';
+  setTimeout(()=> addAi('Начнём заново? Я всё стёр из памяти — только не из сердца.'), 500);
+});
+
+/* ===== СООБЩЕНИЯ ===== */
+const REACTS = ['❤️','😊','✨','😮','😢'];
+let userReacted = {};
+
+function addAi(text, withTyping=true){
+  if(withTyping){
+    const t = document.createElement('div');
+    t.className='msg ai typing';
+    t.innerHTML = '<div class="bubble"><span class="dot"></span><span class="dot"></span><span class="dot"></span></div>';
+    messages.appendChild(t);
+    scrollChat();
+    setTimeout(()=>{ t.remove(); pushAi(text); }, 1200 + Math.random()*600);
+  } else pushAi(text);
+}
+function pushAi(text){
+  const m = document.createElement('div');
+  m.className='msg ai';
+  m.innerHTML = `<div class="bubble"><span class="btext"></span>
+    <div class="react-panel">${REACTS.map(r=>`<button data-r="${r}">${r}</button>`).join('')}</div></div>`;
+  m.querySelector('.btext').textContent = text;
+  messages.appendChild(m);
+  scrollChat();
+}
+function addUser(text){
+  const m = document.createElement('div');
+  m.className='msg user';
+  m.innerHTML = `<div class="bubble"><span class="btext"></span>
+    <div class="react-panel">${REACTS.map(r=>`<button data-r="${r}">${r}</button>`).join('')}</div></div>`;
+  m.querySelector('.btext').textContent = text;
+  messages.appendChild(m);
+  scrollChat();
+}
+function scrollChat(){
+  messages.scrollTo({ top:messages.scrollHeight, behavior:'smooth' });
+}
+
+/* реакции: клик по эмодзи */
+messages.addEventListener('click', e=>{
+  const btn = e.target.closest('.react-panel button');
+  if(btn){
+    const bubble = btn.closest('.bubble');
+    const chip = bubble.parentElement.querySelector('.react-chip');
+    if(chip) chip.remove();
+    if(userReacted[bubble] === btn.dataset.r){ delete userReacted[bubble]; }
+    else{
+      userReacted[bubble] = btn.dataset.r;
+      const c = document.createElement('button');
+      c.className='react-chip';
+      c.textContent = btn.dataset.r;
+      c.title = 'Убрать реакцию';
+      bubble.parentElement.appendChild(c);
+    }
+    return;
+  }
+  if(e.target.classList.contains('react-chip')){
+    const bubble = e.target.parentElement.querySelector('.bubble');
+    e.target.remove();
+    delete userReacted[bubble];
+  }
+});
+/* мобильные: касание по тексту открывает панель */
+messages.addEventListener('touchstart', e=>{
+  const bubble = e.target.closest('.bubble');
+  if(!bubble) return;
+  document.querySelectorAll('.react-panel.show').forEach(p=>{ if(p!==bubble.querySelector('.react-panel')) p.classList.remove('show'); });
+  const panel = bubble.querySelector('.react-panel');
+  if(panel) panel.classList.toggle('show');
+}, {passive:true});
+
+/* отправка */
+function send(){
+  const inp = document.getElementById('chatInput');
+  const text = inp.value.trim();
+  if(!text || !currentHero) return;
+  addUser(text);
+  inp.value='';
+  setTimeout(()=> addAi(currentHero.lines[Math.floor(Math.random()*currentHero.lines.length)]), 350);
+}
+document.getElementById('sendBtn').addEventListener('click', send);
+document.getElementById('chatInput').addEventListener('keydown', e=>{ if(e.key==='Enter') send(); });
+</script>
+</body>
+</html>
