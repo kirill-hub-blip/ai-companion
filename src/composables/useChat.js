@@ -1,0 +1,233 @@
+/* ===== чат: сообщения, реакции, отправка, счётчик — как chat.js ===== */
+import { ref, computed, watch, nextTick } from 'vue'
+import { HEROES } from '../data/heroes'
+import { I18N, LANG } from './useI18n'
+import Sound from './useSound'
+import { moodDelta, bumpMood, loadHistory, saveHistory } from './useMood'
+
+export const REACTS = ['❤️', '😊', '✨', '😮', '😢']
+
+const chatOpen = ref(false)
+const currentHeroKey = ref(null)
+const msgs = ref([])
+const typing = ref(false)
+const avaState = ref('')          /* '' | listen | think | glow */
+const draft = ref('')
+const confirmVisible = ref(false)
+const messagesEl = ref(null)
+const inputEl = ref(null)
+
+let msgId = 0
+
+function timeOfDay(){
+  const h = new Date().getHours()
+  if(h >= 5 && h < 12) return 'morning'
+  if(h < 18) return 'day'
+  if(h < 23) return 'evening'
+  return 'night'
+}
+function plural(n, one, few, many){
+  const m10 = n % 10, m100 = n % 100
+  if(m10 === 1 && m100 !== 11) return one
+  if(m10 >= 2 && m10 <= 4 && (m100 < 10 || m100 >= 20)) return few
+  return many
+}
+function daysText(d){
+  return d === 1 ? 'целый день' : d + ' ' + plural(d, 'день', 'дня', 'дней')
+}
+
+const currentHero = computed(function(){
+  return currentHeroKey.value ? HEROES[currentHeroKey.value] : null
+})
+
+/* «печатает…» в заголовке вкладки — как setTypingTitle */
+watch([typing, currentHeroKey], function(){
+  if(typing.value && currentHero.value){
+    document.title = '✍ ' + currentHero.value.name + ' печатает…'
+  }else{
+    document.title = I18N[LANG.value].docTitle
+  }
+})
+
+function saveHistoryNow(){
+  if(currentHeroKey.value){
+    saveHistory(currentHeroKey.value, msgs.value.map(function(m){
+      return { who: m.who, text: m.text }
+    }))
+  }
+}
+
+function scrollChat(){
+  const el = messagesEl.value
+  if(el) el.scrollTo({ top: el.scrollHeight, behavior: 'smooth' })
+}
+/* плавный скролл после каждого нового сообщения */
+watch(function(){ return msgs.value.length + (typing.value ? 1 : 0) }, function(){
+  nextTick(scrollChat)
+})
+
+function pushMsg(who, text){
+  msgs.value.push({ id: ++msgId, who: who, text: text, react: null, replied: false, panelShow: false })
+  saveHistoryNow()
+}
+
+function addAi(text){
+  avaState.value = 'think'
+  typing.value = true
+  scrollChat()
+  setTimeout(function(){
+    typing.value = false
+    pushMsg('ai', text)
+    Sound.ding()
+    avaState.value = 'glow'
+    setTimeout(function(){
+      if(avaState.value === 'glow') avaState.value = ''
+    }, 1300)
+  }, 1200 + Math.random() * 600)
+}
+
+function openChat(key){
+  const hero = HEROES[key]
+  currentHeroKey.value = key
+  msgs.value = loadHistory(key).map(function(h){
+    return { id: ++msgId, who: h.who, text: h.text, react: null, replied: false, panelShow: false }
+  })
+  localStorage.setItem('angelLastHero', key)
+  confirmVisible.value = false
+  chatOpen.value = true
+  /* узнаёт возвращение: прошло больше суток */
+  if(msgs.value.length === 0){
+    addAi(hero.greet[timeOfDay()])
+  }else{
+    const last = parseInt(localStorage.getItem('angelVisit_' + key) || '0', 10)
+    const now = Date.now()
+    const days = Math.floor((now - last) / 86400000)
+    if(last && days >= 1){
+      addAi(hero.back.replace('{d}', daysText(days)))
+    }
+  }
+  localStorage.setItem('angelVisit_' + key, String(now))
+}
+
+function closeChat(){
+  chatOpen.value = false
+  typing.value = false
+  confirmVisible.value = false
+}
+
+/* очистка с мягким подтверждением */
+function askClear(){
+  if(!currentHero.value || msgs.value.length === 0) return
+  confirmVisible.value = true
+  if(inputEl.value) inputEl.value.blur()
+}
+function confirmYes(){
+  msgs.value = []
+  saveHistoryNow()
+  confirmVisible.value = false
+  addAi(currentHero.value.bye)
+}
+function confirmNo(){
+  confirmVisible.value = false
+  addAi(currentHero.value.stay)
+}
+
+/* ===== СЧЁТЧИК РАЗГОВОРОВ ЗА СЕГОДНЯ ===== */
+function readTodayCount(){
+  const today = new Date().toISOString().slice(0, 10)
+  try{
+    const d = JSON.parse(localStorage.getItem('angelCount') || '{}')
+    return d.date === today ? (d.n || 0) : 0
+  }catch(e){ return 0 }
+}
+const counterN = ref(readTodayCount())
+function bumpCounter(){
+  const today = new Date().toISOString().slice(0, 10)
+  let data
+  try{ data = JSON.parse(localStorage.getItem('angelCount') || '{}') }catch(e){ data = {} }
+  if(data.date !== today){ data.date = today; data.n = 0 }
+  data.n = (data.n || 0) + 1
+  localStorage.setItem('angelCount', JSON.stringify(data))
+  counterN.value = data.n
+}
+const counterText = computed(function(){
+  const n = counterN.value
+  if(n > 0) return 'Вы говорили ' + n + ' ' + plural(n, 'раз', 'раза', 'раз') + ' сегодня ✨'
+  return ''
+})
+
+/* ===== РЕАКЦИИ: клик — эмодзи взлетает, герой откликается ===== */
+function flyEmoji(btn, r){
+  const rect = btn.getBoundingClientRect()
+  const f = document.createElement('div')
+  f.className = 'fly-emoji'
+  f.textContent = r
+  f.style.left = (rect.left + rect.width / 2) + 'px'
+  f.style.top = rect.top + 'px'
+  document.body.appendChild(f)
+  requestAnimationFrame(function(){ f.classList.add('up') })
+  setTimeout(function(){ f.remove() }, 1100)
+}
+function onReact(e, m, r){
+  const btn = e.currentTarget
+  if(m.react === r){
+    m.react = null
+  }else{
+    m.react = r
+    /* герой откликается на реакцию — один раз на сообщение */
+    if(!m.replied && currentHero.value){
+      m.replied = true
+      const rr = currentHero.value.reactReply[r]
+      setTimeout(function(){
+        if(rr && chatOpen.value) addAi(rr)
+      }, 900)
+    }
+  }
+  flyEmoji(btn, r)
+}
+function clearReact(m){ m.react = null }
+/* мобильные: касание по пузырю открывает панель и держит её */
+function onBubbleTouch(e, m){
+  msgs.value.forEach(function(x){ if(x !== m) x.panelShow = false })
+  m.panelShow = !m.panelShow
+}
+
+/* ===== СОСТОЯНИЕ АВАТАРА ПО ПОЛЮ ВВОДА ===== */
+function updateInputState(){
+  const empty = draft.value.trim() === ''
+  const busy = avaState.value === 'think' || avaState.value === 'glow'
+  if(empty){ if(!busy) avaState.value = '' }
+  else if(!busy){ avaState.value = 'listen' }
+}
+watch(draft, updateInputState)
+const inputEmpty = computed(function(){ return draft.value.trim() === '' })
+function onInputBlur(){
+  if(draft.value.trim() === '' && avaState.value !== 'think' && avaState.value !== 'glow'){
+    avaState.value = ''
+  }
+}
+
+/* ===== ОТПРАВКА: настроение героя слышит твои слова ===== */
+function send(){
+  const text = draft.value.trim()
+  if(!text || !currentHero.value) return
+  pushMsg('user', text)
+  scrollChat()
+  Sound.tick()
+  bumpCounter()
+  bumpMood(moodDelta(text), currentHeroKey.value)
+  draft.value = ''
+  const lines = currentHero.value.lines
+  const reply = lines[Math.floor(Math.random() * lines.length)]
+  setTimeout(function(){ addAi(reply) }, 350)
+}
+
+export function useChat(){
+  return {
+    chatOpen, currentHeroKey, currentHero, msgs, typing, avaState,
+    draft, confirmVisible, messagesEl, inputEl,
+    counterText, inputEmpty,
+    openChat, closeChat, send, askClear, confirmYes, confirmNo,
+    onReact, clearReact, onBubbleTouch, onInputBlur
+  }
+}
