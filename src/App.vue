@@ -1,0 +1,32 @@
+<script setup>
+import { onMounted } from 'vue'
+import SkyBackground from './components/SkyBackground.vue'
+import SiteHeader from './components/SiteHeader.vue'
+import Landing from './components/Landing.vue'
+import ChatScreen from './components/ChatScreen.vue'
+import Welcome from './components/Welcome.vue'
+import { useTheme } from './composables/useTheme'
+import { useChat } from './composables/useChat'
+import { useI18n } from './composables/useI18n'
+
+/* применяет сохранённую тему к body (как setTheme(theme) в theme.js) */
+useTheme()
+
+const { chatOpen } = useChat()
+const { t } = useI18n()
+
+onMounted(function(){
+  /* как applyLang(LANG) в chat.js: стартовый заголовок вкладки */
+  document.title = t('docTitle')
+})
+</script>
+
+<template>
+  <SkyBackground />
+  <SiteHeader />
+  <!-- v-show вместо v-if: как style.display в оригинале — DOM и скролл не сбрасываются -->
+  <Landing v-show="!chatOpen" />
+  <!-- v-if: чат монтируется заново — анимация chatIn, как класс .open в оригинале -->
+  <ChatScreen v-if="chatOpen" />
+  <Welcome />
+</template>
