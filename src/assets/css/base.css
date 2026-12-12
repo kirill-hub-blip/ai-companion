@@ -1,0 +1,118 @@
+/* base.css — переменные, темы, фон и небо */
+
+:root{
+  --font: 'Segoe UI', system-ui, -apple-system, sans-serif;
+}
+*{ margin:0; padding:0; box-sizing:border-box; }
+html{ scroll-behavior:smooth; }
+body{
+  font-family:var(--font);
+  color:var(--text);
+  min-height:100vh;
+  overflow-x:hidden;
+  --text:#fff7f0;
+  --accent:#ffb86b;
+  --accent2:#ff8fab;
+  --glass:rgba(255,255,255,.10);
+  --glass-strong:rgba(255,255,255,.16);
+  --glass-border:rgba(255,255,255,.28);
+  --bubble-ai:rgba(255,255,255,.14);
+  --bubble-user-a:rgba(255,150,120,.75);
+  --bubble-user-b:rgba(255,110,160,.75);
+  --meteor:#ffd9a0;
+  --star:#ffe9c9;
+  --glow:rgba(255,190,120,.45);
+}
+body.dark{
+  --text:#eaf2ff;
+  --accent:#8be9ff;
+  --accent2:#b39dff;
+  --glass:rgba(18,28,66,.38);
+  --glass-strong:rgba(24,36,84,.5);
+  --glass-border:rgba(140,180,255,.25);
+  --bubble-ai:rgba(30,45,95,.55);
+  --bubble-user-a:rgba(90,140,255,.55);
+  --bubble-user-b:rgba(160,110,255,.55);
+  --meteor:#aee2ff;
+  --star:#d5e8ff;
+  --glow:rgba(140,190,255,.45);
+}
+
+/* ===== ФОНОВЫЕ СЛОИ (кроссфейд тем) ===== */
+.bg-sunset, .bg-aurora{
+  position:fixed; inset:0; z-index:-2; pointer-events:none;
+  transition:opacity 1.6s ease;
+}
+.bg-sunset{
+  opacity:1;
+  background:
+    radial-gradient(120% 60% at 50% 110%, rgba(255,210,130,.55), transparent 60%),
+    linear-gradient(180deg,
+      #3b1d4e 0%,
+      #6d2a5e 22%,
+      #b0527a 45%,
+      #ef8a63 68%,
+      #ffc27a 86%,
+      #ffe0a8 100%);
+}
+.bg-sunset::after{
+  content:''; position:absolute; inset:0; opacity:.5;
+  background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='120' height='120'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='2'/%3E%3C/filter%3E%3Crect width='120' height='120' filter='url(%23n)' opacity='0.06'/%3E%3C/svg%3E");
+}
+.bg-aurora{
+  opacity:0;
+  background:linear-gradient(180deg,#060b24 0%,#0a1438 45%,#101c4a 80%,#152456 100%);
+}
+body.dark .bg-sunset{ opacity:0; }
+body.dark .bg-aurora{ opacity:1; }
+
+.ribbon{ position:absolute; border-radius:50%; filter:blur(70px); mix-blend-mode:screen; opacity:.5; will-change:transform; }
+.ribbon.r1{ width:120vw; height:34vh; top:8%; left:-10%;
+  background:radial-gradient(ellipse at center, rgba(60,255,180,.35), transparent 65%);
+  animation:ribbon1 26s ease-in-out infinite alternate; }
+.ribbon.r2{ width:130vw; height:30vh; top:32%; left:-15%;
+  background:radial-gradient(ellipse at center, rgba(90,140,255,.32), transparent 65%);
+  animation:ribbon2 32s ease-in-out infinite alternate; }
+.ribbon.r3{ width:110vw; height:26vh; top:58%; left:-5%;
+  background:radial-gradient(ellipse at center, rgba(180,110,255,.28), transparent 65%);
+  animation:ribbon3 38s ease-in-out infinite alternate; }
+@keyframes ribbon1{ from{ transform:translateX(-4%) skewX(-6deg) scaleY(1);} to{ transform:translateX(6%) skewX(5deg) scaleY(1.25);} }
+@keyframes ribbon2{ from{ transform:translateX(5%) skewX(4deg) scaleY(1.15);} to{ transform:translateX(-6%) skewX(-5deg) scaleY(.9);} }
+@keyframes ribbon3{ from{ transform:translateX(-3%) skewX(-3deg) scaleY(.95);} to{ transform:translateX(4%) skewX(6deg) scaleY(1.2);} }
+
+/* ===== НЕБО: звёзды и метеоры ===== */
+#sky{ position:fixed; inset:0; z-index:-1; pointer-events:none; overflow:hidden; }
+.star{ position:absolute; border-radius:50%; background:var(--star);
+  opacity:.25; animation:twinkle 4s ease-in-out infinite; transition:background 1.4s; }
+@keyframes twinkle{ 0%,100%{opacity:.2; transform:scale(1);} 50%{opacity:.85; transform:scale(1.35);} }
+.meteor{ position:absolute; width:2px; height:90px; border-radius:2px;
+  background:linear-gradient(to bottom, transparent, var(--meteor));
+  box-shadow:0 0 6px 1px var(--meteor); opacity:0; }
+.meteor::before{ content:''; position:absolute; top:-3px; left:-2px; width:6px; height:6px;
+  border-radius:50%; background:var(--meteor); box-shadow:0 0 10px 3px var(--meteor); }
+.meteor.fly{ animation:meteorFly 1.4s ease-out forwards; }
+@keyframes meteorFly{
+  0%{ opacity:0; transform:translate(0,0) rotate(var(--ang)); }
+  8%{ opacity:1; }
+  75%{ opacity:.9; }
+  100%{ opacity:0; transform:translate(var(--dx), var(--dy)) rotate(var(--ang)); }
+}
+
+/* ===== ИНДИКАТОР НАСТРОЕНИЯ (общий для сайта и чата) ===== */
+.mood-dot{
+  width:10px; height:10px; border-radius:50%; display:inline-block;
+  margin-left:7px; vertical-align:middle;
+  background:#cfd8ea; box-shadow:0 0 8px rgba(200,215,255,.45);
+  transition:background .9s, box-shadow .9s;
+}
+.mood-dot.warm{ background:#ffd479; box-shadow:0 0 13px rgba(255,200,110,.95); }
+.mood-dot.mid{ background:#cfd8ea; box-shadow:0 0 8px rgba(200,215,255,.45); }
+.mood-dot.cold{ background:#7e8aa0; box-shadow:0 0 4px rgba(120,140,170,.35); }
+.hero-card h3 .mood-dot{ margin-left:8px; }
+.chat-who .mood-dot{ width:9px; height:9px; }
+
+/* ===== СКРОЛЛБАР ===== */
+::-webkit-scrollbar{ width:9px; }
+::-webkit-scrollbar-track{ background:transparent; }
+::-webkit-scrollbar-thumb{ background:var(--glass-strong); border-radius:8px; border:2px solid transparent; background-clip:padding-box; }
+::-webkit-scrollbar-thumb:hover{ background:var(--accent); background-clip:padding-box; }
