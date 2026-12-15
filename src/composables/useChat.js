@@ -7,6 +7,8 @@ import { moodDelta, bumpMood, loadHistory, saveHistory } from './useMood'
 
 export const REACTS = ['❤️', '😊', '✨', '😮', '😢']
 
+const ANGEL_URL = "https://functions.yandexcloud.net/d4ejh7i9dbkrs945p6hf"
+
 const chatOpen = ref(false)
 const currentHeroKey = ref(null)
 const msgs = ref([])
@@ -71,6 +73,7 @@ function pushMsg(who, text){
   saveHistoryNow()
 }
 
+/* заготовленная реплика с паузой «думает» — для приветствий и реакций */
 function addAi(text){
   avaState.value = 'think'
   typing.value = true
@@ -86,8 +89,51 @@ function addAi(text){
   }, 1200 + Math.random() * 600)
 }
 
+/* живой ответ: идём в облако, при сбое — заготовка героя */
+async function askAi(text){
+  const hero = currentHero.value
+  avaState.value = 'think'
+  typing.value = true
+  scrollChat()
+
+  const history = msgs.value.slice(-7, -1).map(function(m){
+    return { who: m.who, text: m.text }
+  })
+
+  let reply = null
+  try{
+    const resp = await fetch(ANGEL_URL, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        message: text,
+        hero: { name: hero.name, desc: hero.desc },
+        history: history
+      })
+    })
+    if(resp.ok){
+      const data = await resp.json()
+      reply = data.reply || null
+    }
+  }catch(e){ /* сеть подводит — перейдём на заготовку */ }
+
+  if(!reply){
+    const lines = hero.lines
+    reply = lines[Math.floor(Math.random() * lines.length)]
+  }
+
+  typing.value = false
+  pushMsg('ai', reply)
+  Sound.ding()
+  avaState.value = 'glow'
+  setTimeout(function(){
+    if(avaState.value === 'glow') avaState.value = ''
+  }, 1300)
+}
+
 function openChat(key){
   const hero = HEROES[key]
+  const now = Date.now()
   currentHeroKey.value = key
   msgs.value = loadHistory(key).map(function(h){
     return { id: ++msgId, who: h.who, text: h.text, react: null, replied: false, panelShow: false }
@@ -100,7 +146,6 @@ function openChat(key){
     addAi(hero.greet[timeOfDay()])
   }else{
     const last = parseInt(localStorage.getItem('angelVisit_' + key) || '0', 10)
-    const now = Date.now()
     const days = Math.floor((now - last) / 86400000)
     if(last && days >= 1){
       addAi(hero.back.replace('{d}', daysText(days)))
@@ -207,7 +252,7 @@ function onInputBlur(){
   }
 }
 
-/* ===== ОТПРАВКА: настроение героя слышит твои слова ===== */
+/* ===== ОТПРАВКА: герой слушает твои слова и отвечает из облака ===== */
 function send(){
   const text = draft.value.trim()
   if(!text || !currentHero.value) return
@@ -217,9 +262,7 @@ function send(){
   bumpCounter()
   bumpMood(moodDelta(text), currentHeroKey.value)
   draft.value = ''
-  const lines = currentHero.value.lines
-  const reply = lines[Math.floor(Math.random() * lines.length)]
-  setTimeout(function(){ addAi(reply) }, 350)
+  askAi(text)
 }
 
 export function useChat(){
