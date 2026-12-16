@@ -13,6 +13,10 @@ function b64uDecode(s) {
   return new TextDecoder().decode(bytes)
 }
 
+function pickName(p) {
+  return p.name || p.display_name || p.real_name || p.login || 'Пользователь'
+}
+
 function init() {
   const params = new URLSearchParams(window.location.search)
   const token = params.get('auth')
@@ -20,7 +24,7 @@ function init() {
     try {
       const payload = JSON.parse(b64uDecode(token.split('.')[0]))
       localStorage.setItem('angel_token', token)
-      localStorage.setItem('angel_name', payload.name || '')
+      localStorage.setItem('angel_name', pickName(payload))
       user.value = payload
       window.history.replaceState({}, '', window.location.pathname)
     } catch (e) {}
@@ -46,7 +50,6 @@ function logout() {
   user.value = null
 }
 </script>
-
 <template>
   <button v-if="!user" class="login-btn" @click="login">Войти с Яндекс ID</button>
   <div v-else class="login-btn user-chip" title="Нажми, чтобы выйти" @click="logout">
