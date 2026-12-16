@@ -9,6 +9,15 @@ export const REACTS = ['❤️', '😊', '✨', '😮', '😢']
 
 const ANGEL_URL = "https://functions.yandexcloud.net/d4ejh7i9dbkrs945p6hf"
 
+/* имя вошедшего пользователя — из localStorage (заполняет LoginButton) */
+function getUserName(){
+  try{
+    const raw = localStorage.getItem('angel_name')
+    if(raw && raw.trim()) return raw.trim()
+  }catch(e){}
+  return ''
+}
+
 const chatOpen = ref(false)
 const currentHeroKey = ref(null)
 const msgs = ref([])
@@ -108,7 +117,8 @@ async function askAi(text){
       body: JSON.stringify({
         message: text,
         hero: { name: hero.name, desc: hero.desc },
-        history: history
+        history: history,
+        user: { name: getUserName() }
       })
     })
     if(resp.ok){
