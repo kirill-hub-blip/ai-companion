@@ -28,6 +28,10 @@ const confirmVisible = ref(false)
 const messagesEl = ref(null)
 const inputEl = ref(null)
 
+/* счётчик с сервера: used/limit приходят в каждом ответе Ангела */
+const msgUsed = ref(null)
+const msgLimit = ref(null)
+
 let msgId = 0
 
 function timeOfDay(){
@@ -98,7 +102,7 @@ function addAi(text){
   }, 1200 + Math.random() * 600)
 }
 
-/* живой ответ: идём в облако, при сбое — заготовка героя */
+/* живой ответ: идём в облако, при исчерпанном лимите — отказ, при сбое — заготовка героя */
 async function askAi(text){
   const hero = currentHero.value
   avaState.value = 'think'
@@ -110,6 +114,7 @@ async function askAi(text){
   })
 
   let reply = null
+  let limitHit = null
   try{
     const resp = await fetch(ANGEL_URL, {
       method: 'POST',
@@ -121,18 +126,41 @@ async function askAi(text){
         user: { name: getUserName() }
       })
     })
-    if(resp.ok){
+    if(resp.status === 429){
+      const data = await resp.json()
+      limitHit = data.message || 'На сегодня лимит общения исчерпан ✨'
+      if(data.used !== undefined && data.limit !== undefined){
+        msgUsed.value = data.used
+        msgLimit.value = data.limit
+      }
+    }else if(resp.ok){
       const data = await resp.json()
       reply = data.reply || null
+      if(data.used !== undefined && data.limit !== undefined){
+        msgUsed.value = data.used
+        msgLimit.value = data.limit
+      }
     }
   }catch(e){ /* сеть подводит — перейдём на заготовку */ }
+
+  typing.value = false
+
+  /* лимит: Ангел мягко прощается до завтра, модель не вызывается */
+  if(limitHit){
+    pushMsg('ai', limitHit)
+    Sound.ding()
+    avaState.value = 'glow'
+    setTimeout(function(){
+      if(avaState.value === 'glow') avaState.value = ''
+    }, 1300)
+    return
+  }
 
   if(!reply){
     const lines = hero.lines
     reply = lines[Math.floor(Math.random() * lines.length)]
   }
 
-  typing.value = false
   pushMsg('ai', reply)
   Sound.ding()
   avaState.value = 'glow'
@@ -187,27 +215,13 @@ function confirmNo(){
   addAi(currentHero.value.stay)
 }
 
-/* ===== СЧЁТЧИК РАЗГОВОРОВ ЗА СЕГОДНЯ ===== */
-function readTodayCount(){
-  const today = new Date().toISOString().slice(0, 10)
-  try{
-    const d = JSON.parse(localStorage.getItem('angelCount') || '{}')
-    return d.date === today ? (d.n || 0) : 0
-  }catch(e){ return 0 }
-}
-const counterN = ref(readTodayCount())
-function bumpCounter(){
-  const today = new Date().toISOString().slice(0, 10)
-  let data
-  try{ data = JSON.parse(localStorage.getItem('angelCount') || '{}') }catch(e){ data = {} }
-  if(data.date !== today){ data.date = today; data.n = 0 }
-  data.n = (data.n || 0) + 1
-  localStorage.setItem('angelCount', JSON.stringify(data))
-  counterN.value = data.n
-}
+/* ===== СЧЁТЧИК: сервер честнее localStorage — нельзя обнулить очисткой браузера ===== */
 const counterText = computed(function(){
-  const n = counterN.value
-  if(n > 0) return 'Вы говорили ' + n + ' ' + plural(n, 'раз', 'раза', 'раз') + ' сегодня ✨'
+  if(msgLimit.value !== null && msgUsed.value !== null){
+    const left = Math.max(0, msgLimit.value - msgUsed.value)
+    if(left === 0) return 'Лимит на сегодня исчерпан 🌙'
+    return 'осталось ' + left + ' из ' + msgLimit.value + ' ✨'
+  }
   return ''
 })
 
@@ -269,7 +283,6 @@ function send(){
   pushMsg('user', text)
   scrollChat()
   Sound.tick()
-  bumpCounter()
   bumpMood(moodDelta(text), currentHeroKey.value)
   draft.value = ''
   askAi(text)
@@ -284,3 +297,4 @@ export function useChat(){
     onReact, clearReact, onBubbleTouch, onInputBlur
   }
 }
+
