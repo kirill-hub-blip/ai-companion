@@ -4,10 +4,25 @@ import { HEROES } from '../data/heroes'
 import { I18N, LANG } from './useI18n'
 import Sound from './useSound'
 import { moodDelta, bumpMood, loadHistory, saveHistory } from './useMood'
+import { token } from './useAuth'
 
 export const REACTS = ['❤️', '😊', '✨', '😮', '😢']
 
 const ANGEL_URL = "https://functions.yandexcloud.net/d4ejh7i9dbkrs945p6hf"
+
+/* стабильный id гостя: переживает перезагрузку, лимит считается по нему */
+function getGuestId(){
+  try{
+    let id = localStorage.getItem('angel_guest_id')
+    if(!id){
+      id = 'guest-' + Math.random().toString(36).slice(2, 10) + Date.now().toString(36)
+      localStorage.setItem('angel_guest_id', id)
+    }
+    return id
+  }catch(e){
+    return 'guest-' + Date.now().toString(36)
+  }
+}
 
 /* имя вошедшего пользователя — из localStorage (заполняет LoginButton) */
 function getUserName(){
@@ -31,6 +46,9 @@ const inputEl = ref(null)
 /* счётчик с сервера: used/limit приходят в каждом ответе Ангела */
 const msgUsed = ref(null)
 const msgLimit = ref(null)
+
+/* гость исчерпал свои 5 сообщений — показываем приглашение войти */
+export const needAuth = ref(false)
 
 let msgId = 0
 
@@ -113,22 +131,27 @@ async function askAi(text){
     return { who: m.who, text: m.text }
   })
 
+  /* вошедший — шлём токен в заголовке; гость — только id */
+  const headers = { 'Content-Type': 'application/json' }
+  if(token.value) headers['X-Angel-Token'] = token.value
+
   let reply = null
   let limitHit = null
   try{
     const resp = await fetch(ANGEL_URL, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: headers,
       body: JSON.stringify({
         message: text,
         hero: { name: hero.name, desc: hero.desc },
         history: history,
-        user: { name: getUserName() }
+        user: { id: getGuestId(), name: getUserName() }
       })
     })
     if(resp.status === 429){
       const data = await resp.json()
       limitHit = data.message || 'На сегодня лимит общения исчерпан ✨'
+      needAuth.value = data.needAuth === true
       if(data.used !== undefined && data.limit !== undefined){
         msgUsed.value = data.used
         msgLimit.value = data.limit
@@ -292,9 +315,8 @@ export function useChat(){
   return {
     chatOpen, currentHeroKey, currentHero, msgs, typing, avaState,
     draft, confirmVisible, messagesEl, inputEl,
-    counterText, inputEmpty,
+    counterText, inputEmpty, needAuth,
     openChat, closeChat, send, askClear, confirmYes, confirmNo,
     onReact, clearReact, onBubbleTouch, onInputBlur
   }
 }
-
