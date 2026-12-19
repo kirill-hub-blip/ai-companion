@@ -11,7 +11,7 @@ export const REACTS = ['❤️', '😊', '✨', '😮', '😢']
 const ANGEL_URL = "https://functions.yandexcloud.net/d4ejh7i9dbkrs945p6hf"
 
 /* стабильный id гостя: переживает перезагрузку, лимит считается по нему */
-function getGuestId(){
+export function getGuestId(){
   try{
     let id = localStorage.getItem('angel_guest_id')
     if(!id){
@@ -25,7 +25,7 @@ function getGuestId(){
 }
 
 /* имя вошедшего пользователя — из localStorage (заполняет LoginButton) */
-function getUserName(){
+export function getUserName(){
   try{
     const raw = localStorage.getItem('angel_name')
     if(raw && raw.trim()) return raw.trim()
@@ -44,8 +44,8 @@ const messagesEl = ref(null)
 const inputEl = ref(null)
 
 /* счётчик с сервера: used/limit приходят в каждом ответе Ангела */
-const msgUsed = ref(null)
-const msgLimit = ref(null)
+export const msgUsed = ref(null)
+export const msgLimit = ref(null)
 
 /* гость исчерпал свои 5 сообщений — показываем приглашение войти */
 export const needAuth = ref(false)
@@ -85,7 +85,9 @@ watch([typing, currentHeroKey], function(){
 function saveHistoryNow(){
   if(currentHeroKey.value){
     saveHistory(currentHeroKey.value, msgs.value.map(function(m){
-      return { who: m.who, text: m.text }
+      const item = { who: m.who, text: m.text }
+      if(m.image) item.image = m.image
+      return item
     }))
   }
 }
@@ -100,7 +102,7 @@ watch(function(){ return msgs.value.length + (typing.value ? 1 : 0) }, function(
 })
 
 function pushMsg(who, text){
-  msgs.value.push({ id: ++msgId, who: who, text: text, react: null, replied: false, panelShow: false })
+  msgs.value.push({ id: ++msgId, who: who, text: text, react: null, replied: false, panelShow: false, image: null })
   saveHistoryNow()
 }
 
@@ -137,13 +139,14 @@ async function askAi(text){
 
   let reply = null
   let limitHit = null
+  let networkLost = false
   try{
     const resp = await fetch(ANGEL_URL, {
       method: 'POST',
       headers: headers,
       body: JSON.stringify({
         message: text,
-        hero: { name: hero.name, desc: hero.desc },
+        hero_id: currentHeroKey.value,
         history: history,
         user: { id: getGuestId(), name: getUserName() }
       })
@@ -164,11 +167,14 @@ async function askAi(text){
         msgLimit.value = data.limit
       }
     }
-  }catch(e){ /* сеть подводит — перейдём на заготовку */ }
+  }catch(e){
+    /* сеть подводит: запоминаем и всё равно отвечаем заготовкой героя */
+    networkLost = true
+  }
 
   typing.value = false
 
-  /* лимит: Ангел мягко прощается до завтра, модель не вызывается */
+  /* лимит: герой мягко прощается до завтра, модель не вызывается */
   if(limitHit){
     pushMsg('ai', limitHit)
     Sound.ding()
@@ -182,6 +188,10 @@ async function askAi(text){
   if(!reply){
     const lines = hero.lines
     reply = lines[Math.floor(Math.random() * lines.length)]
+    /* связь пропала — герой не молчит, а говорит «сквозь тишину» */
+    if(networkLost){
+      reply = 'Связь с миром людей дрогнула… но я всё ещё здесь. ' + reply
+    }
   }
 
   pushMsg('ai', reply)
@@ -192,12 +202,79 @@ async function askAi(text){
   }, 1300)
 }
 
-function openChat(key){
-  const hero = HEROES[key]
-  const now = Date.now()
+/* ===== ГЕНЕРАЦИЯ КАРТИНКИ — только у героев с hasImageGen ===== */
+async function generateImage(prompt){
+  const artFunctionUrl = "https://functions.yandexcloud.net/d4eo0p10hapbjti5sncs"
+
+  const imgMsgId = 'img-' + Date.now().toString()
+  msgs.value.push({
+    id: imgMsgId,
+    who: 'ai',
+    text: 'Смешиваю краски... 🎨',
+    isImagePending: true,
+    image: null,
+    react: null,
+    replied: false,
+    panelShow: false
+  })
+  saveHistoryNow()
+  scrollChat()
+
+  /* те же правила, что у чата: вошедший — токен в заголовке, гость — свой id */
+  const headers = { 'Content-Type': 'application/json' }
+  if(token.value) headers['X-Angel-Token'] = token.value
+
+  try{
+    const resp = await fetch(artFunctionUrl, {
+      method: 'POST',
+      headers: headers,
+      body: JSON.stringify({
+        prompt: prompt,
+        user: { id: getGuestId(), name: getUserName() }
+      })
+    })
+    const data = await resp.json()
+
+    const msgIndex = msgs.value.findIndex(m => m.id === imgMsgId)
+    if(msgIndex === -1) return
+
+    if(data.error === 'limit'){
+      /* исчерпан дневной лимит генераций: говорим словами бэкенда и добавляем
+         подсказку про чат. ВАЖНО: needAuth здесь НЕ трогаем — лимит картинок
+         не должен блокировать общение с героями */
+      const left = (msgLimit.value !== null && msgUsed.value !== null)
+        ? Math.max(0, msgLimit.value - msgUsed.value)
+        : null
+      let msg = data.message || 'Лимит генераций на сегодня исчерпан 🎨'
+      if(left !== null && left > 0){
+        msg += ' Но ты можешь болтать с героями — осталось ' + left + ' сообщений ✨'
+      }
+      msgs.value[msgIndex].text = msg
+    }else if(data.image_url){
+      msgs.value[msgIndex].text = 'Вот твой арт ✨'
+      msgs.value[msgIndex].image = data.image_url
+    }else{
+      msgs.value[msgIndex].text = 'Ой, краски пролились… Попробуй ещё раз? 🖌️'
+    }
+    msgs.value[msgIndex].isImagePending = false
+    saveHistoryNow()
+    Sound.ding()
+  }catch(e){
+    console.error('Ошибка генерации:', e)
+    const msgIndex = msgs.value.findIndex(m => m.id === imgMsgId)
+    if(msgIndex !== -1){
+      msgs.value[msgIndex].text = 'Ой, краски пролились… Попробуй ещё раз? 🖌️'
+      msgs.value[msgIndex].isImagePending = false
+      saveHistoryNow()
+    }
+  }
+}
+
+/* основная логика открытия чата — вызывается и напрямую, и после паузы */
+function openHeroNow(key, hero, now){
   currentHeroKey.value = key
   msgs.value = loadHistory(key).map(function(h){
-    return { id: ++msgId, who: h.who, text: h.text, react: null, replied: false, panelShow: false }
+    return { id: ++msgId, who: h.who, text: h.text, react: null, replied: false, panelShow: false, image: h.image || null }
   })
   localStorage.setItem('angelLastHero', key)
   confirmVisible.value = false
@@ -213,6 +290,23 @@ function openChat(key){
     }
   }
   localStorage.setItem('angelVisit_' + key, String(now))
+}
+
+/* плавное переключение: если чат уже открыт с другим героем —
+   сначала мягко закрываем, чуть ждём, открываем нового */
+function openChat(key){
+  const hero = HEROES[key]
+  const now = Date.now()
+  if(chatOpen.value && currentHeroKey.value !== key){
+    chatOpen.value = false
+    typing.value = false
+    confirmVisible.value = false
+    setTimeout(function(){
+      openHeroNow(key, hero, now)
+    }, 300)
+  }else{
+    openHeroNow(key, hero, now)
+  }
 }
 
 function closeChat(){
@@ -299,8 +393,9 @@ function onInputBlur(){
   }
 }
 
-/* ===== ОТПРАВКА: герой слушает твои слова и отвечает из облака ===== */
+/* ===== ОТПРАВКА: сначала лимит, затем проверка на «нарисуй», потом облако ===== */
 function send(){
+  if(needAuth.value) return
   const text = draft.value.trim()
   if(!text || !currentHero.value) return
   pushMsg('user', text)
@@ -308,6 +403,25 @@ function send(){
   Sound.tick()
   bumpMood(moodDelta(text), currentHeroKey.value)
   draft.value = ''
+
+  /* если мы с Художником и просим нарисовать — запускаем генерацию */
+  const triggerWords = ['нарисуй', 'нарисуйте', 'создай картинку', 'изобрази', 'хочу арт', 'сделай рисунок', 'начерти']
+  const lower = text.toLowerCase()
+  const isImageRequest = triggerWords.some(function(word){ return lower.includes(word) })
+
+  if(currentHero.value.hasImageGen && isImageRequest){
+    let prompt = text
+    triggerWords.forEach(function(word){
+      prompt = prompt.replace(new RegExp(word, 'i'), '').trim()
+    })
+    /* убираем висячие знаки препинания после вырезания слова */
+    prompt = prompt.replace(/^[,.\s!?]+|[,.\s!?]+$/g, '')
+    if(!prompt) prompt = 'что-нибудь красивое в стиле акварели'
+
+    generateImage(prompt)
+    return
+  }
+
   askAi(text)
 }
 
