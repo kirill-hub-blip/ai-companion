@@ -9,6 +9,8 @@
 #chatScreen.open{ display:flex; animation:chatIn .45s ease; }
 @keyframes chatIn{ from{ opacity:0; transform:translateY(24px);} to{ opacity:1; transform:none;} }
 .chat-top{
+  position: relative;      /* даёт плашке собственный слой */
+  z-index: 10;             /* поднимает её (и панель громкости внутри) над сообщениями */
   display:flex; align-items:center; gap:14px;
   padding:12px 20px;
   background:var(--glass-strong);
@@ -24,7 +26,7 @@
 .back-btn:hover{ background:var(--glass-strong); transform:translateX(-3px); }
 .chat-who{ display:flex; align-items:center; gap:10px; font-weight:600; font-size:1.05rem; }
 .chat-who .ava{ font-size:1.7rem; display:inline-block; }
-.chat-clear{ margin-left:auto; }
+.chat-clear{ margin-left:0; }
 
 /* аватар героя в чате: слушает → думает → вспыхивает */
 @keyframes listenK{ 0%,100%{ transform:translateY(0) scale(1);} 50%{ transform:translateY(-3px) scale(1.08);} }
@@ -243,3 +245,75 @@ body.dark #sendBtn.pulse{ animation-name:pulseGlowDark; }
 .wink-toast.show{ opacity:1; transform:translateX(-50%) translateY(0); }
 
 #sky{ will-change:transform; }
+
+/* ===== КАРТИНКИ В ЧАТЕ ===== */
+
+/* картинка в пузыре сообщения: всегда внутри, не вылезает */
+.msg img,
+.msg .msg-image,
+.msg .ai-image{
+  max-width: 100%;
+  height: auto;
+  display: block;
+  border-radius: 12px;
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.15);
+  margin-top: 8px;
+  object-fit: contain;
+}
+
+.msg > img:first-child,
+.msg > .msg-image:first-child,
+.msg .bubble > .ai-image:first-child{
+  margin-top: 0;
+}
+
+/* ===== ПАНЕЛЬ ХУДОЖНИКА ===== */
+
+/* сама панель: ограничиваем высоту и даём свою прокрутку */
+.artist-panel-wrapper{
+  max-height: 55vh;        /* панель не выше половины экрана */
+  overflow-y: auto;        /* внутри панели можно листать вниз */
+  overflow-x: hidden;
+  flex-shrink: 0;          /* панель не сжимается — вместо этого у неё появляется скролл */
+  scrollbar-width: thin;
+}
+
+/* картинка внутри панели: вписывается целиком, по центру */
+.artist-panel-wrapper img{
+  display: block;
+  max-width: 100%;
+  max-height: 42vh;        /* не выше 42% высоты экрана — картинка видна целиком */
+  width: auto;
+  height: auto;
+  margin: 12px auto 4px;
+  border-radius: 12px;
+  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.4);
+  object-fit: contain;
+  cursor: zoom-in;
+}
+
+/* ===== ПЛАВНОЕ ПОЯВЛЕНИЕ КАРТИНКИ ===== */
+
+/* лёгкий подъем и проявление, когда картинка загрузилась */
+@keyframes imagePopIn{
+  from{ opacity: 0; transform: translateY(12px) scale(0.97); }
+  to{ opacity: 1; transform: translateY(0) scale(1); }
+}
+.artist-panel-wrapper img,
+.msg .ai-image{
+  animation: imagePopIn 0.45s cubic-bezier(0.25, 1, 0.5, 1) both;
+}
+
+/* ===== АДАПТИВ ===== */
+@media (max-width: 600px){
+  .msg{ max-width: 100%; }
+  .msg img,
+  .msg .msg-image,
+  .msg .ai-image{ border-radius: 8px; }
+  .artist-panel-wrapper{ max-height: 45vh; }
+  .artist-panel-wrapper img{ max-height: 32vh; }
+}
+/* динамик в чате прижимается к правому краю, рядом с «Очистить чат» */
+#chatScreen .sc-wrap{
+  margin-left: auto;
+}
