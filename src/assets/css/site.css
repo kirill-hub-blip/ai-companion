@@ -1,4 +1,4 @@
-/* site.css — шапка, лендинг, секции, звук */
+/* site.css — шапка, лендинг, секции */
 
 header{
   position:sticky; top:0; z-index:50;
@@ -119,42 +119,10 @@ section{ padding:70px 0 20px; }
 
 footer{ text-align:center; padding:26px; opacity:.6; font-size:.9rem; }
 
-/* ===== КНОПКА ЗВУКА И МИКШЕР ===== */
-.sound-wrap{ position:relative; display:inline-block; }
-.sound-btn{
-  font-size:1.2rem; background:var(--glass-strong);
-  border:1px solid var(--glass-border); border-radius:50%;
-  width:44px; height:44px; cursor:pointer;
-  display:flex; align-items:center; justify-content:center;
-  transition:transform .3s, background .8s, box-shadow .3s;
-}
-.sound-btn:hover{ transform:scale(1.1); box-shadow:0 0 14px var(--glow); }
-.mixer{
-  position:absolute; top:calc(100% + 12px); right:-4px; z-index:80;
-  min-width:200px; padding:12px 16px 10px; border-radius:16px;
-  background:var(--glass-strong);
-  backdrop-filter:blur(18px); -webkit-backdrop-filter:blur(18px);
-  border:1px solid var(--glass-border);
-  box-shadow:0 10px 30px rgba(0,0,0,.25);
-  opacity:0; visibility:hidden; transform:translateY(-8px);
-  transition:opacity .25s ease .7s, transform .25s ease .7s, visibility 0s 1s;
-}
-/* задержка перед исчезновением: ползунок не убегает */
-.sound-wrap:hover .mixer, .mixer.show{
-  opacity:1; visibility:visible; transform:translateY(0);
-  transition:opacity .2s ease, transform .2s ease, visibility 0s;
-}
-/* невидимый мост между кнопкой и микшером — курсор не рвёт связь */
-.mixer::before{ content:''; position:absolute; top:-14px; left:0; right:0; height:14px; }
-.mixer-title{ font-size:.75rem; letter-spacing:.5px; text-align:center; opacity:.7; margin-bottom:8px; text-transform:uppercase; }
-.vol-slider{ width:100%; height:28px; accent-color:var(--accent); cursor:pointer; }
-.vol-value{ font-size:.85rem; text-align:center; margin-top:6px; opacity:.95; font-weight:600; color:var(--accent); }
-
 @media(max-width:640px){
   nav{ display:none; }
   .hero-panel{ padding:30px 24px; }
   .msg{ max-width:88%; }
-  .mixer{ right:-30px; }
   .clear-confirm{ flex-direction:column; align-items:stretch; }
   .cc-btns{ justify-content:center; }
 }
