@@ -5,6 +5,7 @@ import { useI18n } from '../composables/useI18n'
 import { moodClassOf } from '../composables/useMood'
 import { HEROES } from '../data/heroes'
 import SoundControl from './SoundControl.vue'
+import { useSpeech } from '../composables/useSpeech'
 // 1. Импорт панели художника
 import ArtistPanel from './ArtistPanel.vue'
 
@@ -16,6 +17,9 @@ const {
   openChat, closeChat, send, askClear, confirmYes, confirmNo,
   onReact, clearReact, onBubbleTouch, onInputBlur
 } = useChat()
+
+/* озвучка: кнопка-тумблер рядом с «Отправить» */
+const { isSpeakingEnabled, toggle: toggleSpeech } = useSpeech()
 
 // 2. Переменная для управления видимостью панели
 const showArtistPanel = ref(false)
@@ -111,6 +115,10 @@ onMounted(function(){
       <input id="chatInput" ref="inputEl" type="text" v-model="draft"
         :placeholder="t('ph')" autocomplete="off" :disabled="locked()"
         :class="{ locked: needAuth }" @blur="onInputBlur" @keydown.enter="send">
+      <button class="voice-toggle" :class="{ active: isSpeakingEnabled }"
+        @click="toggleSpeech()" :title="isSpeakingEnabled ? 'Выключить озвучку' : 'Включить озвучку'">
+        {{ isSpeakingEnabled ? '🔊' : '🔇' }}
+      </button>
       <button id="sendBtn" :class="{ pulse: inputEmpty && !needAuth, locked: needAuth }"
         :disabled="locked()" @click="send">{{ t('send') }}</button>
     </div>
@@ -237,5 +245,26 @@ onMounted(function(){
   border: 1px solid rgba(255, 255, 255, 0.1);
   backdrop-filter: blur(4px);
   box-shadow: 0 4px 20px rgba(0, 0, 0, 0.5);
+}
+
+/* кнопка озвучки рядом с «Отправить» */
+.voice-toggle{
+  height: 42px;
+  min-width: 46px;
+  border-radius: 21px;
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  background: rgba(255, 255, 255, 0.08);
+  font-size: 18px;
+  cursor: pointer;
+  transition: transform 0.2s ease, background 0.2s ease, box-shadow 0.2s ease;
+}
+.voice-toggle:hover{
+  background: rgba(255, 255, 255, 0.16);
+  transform: translateY(-1px);
+}
+.voice-toggle.active{
+  background: rgba(255, 214, 150, 0.22);
+  border-color: rgba(255, 214, 150, 0.55);
+  box-shadow: 0 0 14px rgba(255, 214, 150, 0.35);
 }
 </style>
