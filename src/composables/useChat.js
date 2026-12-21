@@ -5,6 +5,7 @@ import { I18N, LANG } from './useI18n'
 import Sound from './useSound'
 import { moodDelta, bumpMood, loadHistory, saveHistory } from './useMood'
 import { token } from './useAuth'
+import { useSpeech } from './useSpeech'
 
 export const REACTS = ['❤️', '😊', '✨', '😮', '😢']
 
@@ -42,6 +43,9 @@ const draft = ref('')
 const confirmVisible = ref(false)
 const messagesEl = ref(null)
 const inputEl = ref(null)
+
+/* озвучка: реплики героев звучат вслух, когда режим включён */
+const { speak, stop } = useSpeech()
 
 /* счётчик с сервера: used/limit приходят в каждом ответе Ангела */
 export const msgUsed = ref(null)
@@ -104,6 +108,8 @@ watch(function(){ return msgs.value.length + (typing.value ? 1 : 0) }, function(
 function pushMsg(who, text){
   msgs.value.push({ id: ++msgId, who: who, text: text, react: null, replied: false, panelShow: false, image: null })
   saveHistoryNow()
+  /* озвучка: если режим включён, реплика героя звучит вслух */
+  if(who === 'ai') speak(text, currentHeroKey.value)
 }
 
 /* заготовленная реплика с паузой «думает» — для приветствий и реакций */
@@ -313,6 +319,7 @@ function closeChat(){
   chatOpen.value = false
   typing.value = false
   confirmVisible.value = false
+  stop()
 }
 
 /* очистка с мягким подтверждением */
