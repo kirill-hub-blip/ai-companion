@@ -8,6 +8,8 @@ import Welcome from './components/Welcome.vue'
 import { useTheme } from './composables/useTheme'
 import { useChat } from './composables/useChat'
 import { useI18n } from './composables/useI18n'
+import SubscriptionModal from './components/SubscriptionModal.vue'
+import { showSubs } from './composables/useSubs'
 
 /* применяет сохранённую тему к body (как setTheme(theme) в theme.js) */
 useTheme()
@@ -29,4 +31,5 @@ onMounted(function(){
   <!-- v-if: чат монтируется заново — анимация chatIn, как класс .open в оригинале -->
   <ChatScreen v-if="chatOpen" />
   <Welcome />
+  <SubscriptionModal v-if="showSubs" @close="showSubs = false" />
 </template>
