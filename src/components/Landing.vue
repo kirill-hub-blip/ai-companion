@@ -86,6 +86,12 @@ const heroKeys = Object.keys(HEROES)
       </div>
     </section>
 
-    <footer>{{ t('footer') }}</footer>
+<footer>
+  <div>{{ t('footer') }}</div>
+  <div class="footer-links">
+    <a href="#/offer">Оферта и реквизиты</a>
+  </div>
+</footer>
+
   </main>
 </template>
