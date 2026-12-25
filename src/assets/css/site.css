@@ -119,6 +119,11 @@ section{ padding:70px 0 20px; }
 
 footer{ text-align:center; padding:26px; opacity:.6; font-size:.9rem; }
 
+/* ссылка на оферту в подвале */
+.footer-links{ margin-top:8px; text-align:center; }
+.footer-links a{ color:rgba(255,255,255,0.7); text-decoration:none; font-size:14px; }
+.footer-links a:hover{ color:#fff; text-decoration:underline; }
+
 @media(max-width:640px){
   nav{ display:none; }
   .hero-panel{ padding:30px 24px; }
