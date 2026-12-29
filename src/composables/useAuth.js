@@ -18,7 +18,7 @@ function saveSession(tok, name){
 }
 
 async function callAccount(action, email, password, name){
-  const payload = { action, email, password }
+  const payload = { action, email, password, age_confirmed: true }
   if(name) payload.name = name
   const resp = await fetch(ACCOUNT_URL, {
     method: 'POST',

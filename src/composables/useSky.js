@@ -26,6 +26,7 @@ export function useSky(skyEl){
   let meteorId = 0
   let parallaxQueued = false
   let io = null
+  let mo = null
 
   /* звёзды */
   for(let i = 0; i < 120; i++){
@@ -92,6 +93,27 @@ export function useSky(skyEl){
       })
     }, { threshold: .15 })
     document.querySelectorAll('.reveal').forEach(function(el){ io.observe(el) })
+
+    /* сторож за новыми .reveal: когда Vue перерисовывает главную после
+       возврата из чата, карточки появляются заново без класса visible —
+       наблюдатель берёт их под присмотр автоматически */
+    mo = new MutationObserver(function(muts){
+      muts.forEach(function(m){
+        m.addedNodes.forEach(function(node){
+          if(node.nodeType !== 1) return
+          if(node.classList && node.classList.contains('reveal') && !node.classList.contains('visible')){
+            io.observe(node)
+          }
+          if(node.querySelectorAll){
+            node.querySelectorAll('.reveal').forEach(function(el){
+              if(!el.classList.contains('visible')) io.observe(el)
+            })
+          }
+        })
+      })
+    })
+    mo.observe(document.body, { childList: true, subtree: true })
+
     window.addEventListener('scroll', onScroll, { passive: true })
     meteorTimer = setTimeout(spawnMeteor, 1200)
   }
@@ -100,6 +122,7 @@ export function useSky(skyEl){
     if(meteorTimer) clearTimeout(meteorTimer)
     window.removeEventListener('scroll', onScroll)
     if(io) io.disconnect()
+    if(mo) mo.disconnect()
   }
 
   return { stars, meteors, mount, unmount }

@@ -6,12 +6,23 @@ import Sound from './useSound'
 import { moodDelta, bumpMood, loadHistory, saveHistory } from './useMood'
 import { token } from './useAuth'
 import { useSpeech } from './useSpeech'
+import { openTopUp } from './useTopUp'
 
 export const REACTS = ['❤️', '😊', '✨', '😮', '😢']
+/* одноразовая уборка: в старых историях копились приветствия — стираем их */
+try{
+  if(!localStorage.getItem('angel_hist_meta_clean')){
+    Object.keys(localStorage).forEach(function(k){
+      if(k.indexOf('angelHist_') === 0) localStorage.removeItem(k)
+    })
+    localStorage.setItem('angel_hist_meta_clean', '1')
+  }
+}catch(e){}
 
 const ANGEL_URL = "https://functions.yandexcloud.net/d4ejh7i9dbkrs945p6hf"
 
-/* стабильный id гостя: переживает перезагрузку, лимит считается по нему */
+/* стабильный id гостя: переживает перезагрузку — пригодится, когда вернём
+   анонимные приветствия; лимиты же теперь живут только у зарегистрированных */
 export function getGuestId(){
   try{
     let id = localStorage.getItem('angel_guest_id')
@@ -47,12 +58,17 @@ const inputEl = ref(null)
 /* озвучка: реплики героев звучат вслух, когда режим включён */
 const { speak, stop } = useSpeech()
 
-/* счётчик с сервера: used/limit приходят в каждом ответе Ангела */
+/* счётчик с сервера: used/limit приходят в каждом ответе */
 export const msgUsed = ref(null)
 export const msgLimit = ref(null)
 
-/* гость исчерпал свои 5 сообщений — показываем приглашение войти */
+/* бэкенд попросил войти (аноним): нудж + блокировка поля */
 export const needAuth = ref(false)
+
+/* как только вошли — снимаем блокировку чата */
+watch(token, function(t){
+  if(t) needAuth.value = false
+})
 
 let msgId = 0
 
@@ -88,7 +104,11 @@ watch([typing, currentHeroKey], function(){
 
 function saveHistoryNow(){
   if(currentHeroKey.value){
-    saveHistory(currentHeroKey.value, msgs.value.map(function(m){
+    /* meta-сообщения (приветствия, «с возвращением», реакции на эмодзи)
+       в историю не пишем — они не должны накапливаться при каждом заходе */
+    saveHistory(currentHeroKey.value, msgs.value.filter(function(m){
+      return !m.meta
+    }).map(function(m){
       const item = { who: m.who, text: m.text }
       if(m.image) item.image = m.image
       return item
@@ -105,21 +125,26 @@ watch(function(){ return msgs.value.length + (typing.value ? 1 : 0) }, function(
   nextTick(scrollChat)
 })
 
-function pushMsg(who, text){
-  msgs.value.push({ id: ++msgId, who: who, text: text, react: null, replied: false, panelShow: false, image: null })
+function pushMsg(who, text, meta){
+  msgs.value.push({
+    id: ++msgId, who: who, text: text,
+    react: null, replied: false, panelShow: false,
+    image: null, meta: !!meta
+  })
   saveHistoryNow()
   /* озвучка: если режим включён, реплика героя звучит вслух */
   if(who === 'ai') speak(text, currentHeroKey.value)
 }
 
-/* заготовленная реплика с паузой «думает» — для приветствий и реакций */
+/* реплика героя с паузой «думает» — приветствия, реакции, прощания.
+   Все они meta: живут только на экране, в историю не попадают */
 function addAi(text){
   avaState.value = 'think'
   typing.value = true
   scrollChat()
   setTimeout(function(){
     typing.value = false
-    pushMsg('ai', text)
+    pushMsg('ai', text, true)
     Sound.ding()
     avaState.value = 'glow'
     setTimeout(function(){
@@ -128,7 +153,8 @@ function addAi(text){
   }, 1200 + Math.random() * 600)
 }
 
-/* живой ответ: идём в облако, при исчерпанном лимите — отказ, при сбое — заготовка героя */
+/* живой ответ: идём в облако; 401 — просим войти, 429 — лимит,
+   при сбое — заготовка героя */
 async function askAi(text){
   const hero = currentHero.value
   avaState.value = 'think'
@@ -139,12 +165,13 @@ async function askAi(text){
     return { who: m.who, text: m.text }
   })
 
-  /* вошедший — шлём токен в заголовке; гость — только id */
+  /* вошедший — шлём токен в заголовке; аноним — только id */
   const headers = { 'Content-Type': 'application/json' }
   if(token.value) headers['X-Angel-Token'] = token.value
 
   let reply = null
   let limitHit = null
+  let authRequired = false
   let networkLost = false
   try{
     const resp = await fetch(ANGEL_URL, {
@@ -157,9 +184,23 @@ async function askAi(text){
         user: { id: getGuestId(), name: getUserName() }
       })
     })
+    if(resp.status === 401){
+      /* бэкенд требует вход: показываем мягкое приглашение и блокируем поле */
+      const data = await resp.json().catch(function(){ return {} })
+      authRequired = true
+      typing.value = false
+      needAuth.value = true
+      pushMsg('ai', data.message || 'Чтобы поговорить с героем, войди или создай аккаунт — и получи 15 сообщений ✨', true)
+      Sound.ding()
+      avaState.value = 'glow'
+      setTimeout(function(){
+        if(avaState.value === 'glow') avaState.value = ''
+      }, 1300)
+      return
+    }
     if(resp.status === 429){
       const data = await resp.json()
-      limitHit = data.message || 'На сегодня лимит общения исчерпан ✨'
+      limitHit = data.message || 'Лимит общения исчерпан ✨'
       needAuth.value = data.needAuth === true
       if(data.used !== undefined && data.limit !== undefined){
         msgUsed.value = data.used
@@ -180,7 +221,12 @@ async function askAi(text){
 
   typing.value = false
 
-  /* лимит: герой мягко прощается до завтра, модель не вызывается */
+  if(authRequired){
+    /* приглашение уже показано выше */
+    return
+  }
+
+  /* лимит: герой мягко прощается до обновления периода, модель не вызывается */
   if(limitHit){
     pushMsg('ai', limitHit)
     Sound.ding()
@@ -188,6 +234,7 @@ async function askAi(text){
     setTimeout(function(){
       if(avaState.value === 'glow') avaState.value = ''
     }, 1300)
+    if(!needAuth.value) openTopUp(2600)
     return
   }
 
@@ -226,7 +273,7 @@ async function generateImage(prompt){
   saveHistoryNow()
   scrollChat()
 
-  /* те же правила, что у чата: вошедший — токен в заголовке, гость — свой id */
+  /* те же правила, что у чата: вошедший — токен в заголовке, аноним — свой id */
   const headers = { 'Content-Type': 'application/json' }
   if(token.value) headers['X-Angel-Token'] = token.value
 
@@ -239,19 +286,22 @@ async function generateImage(prompt){
         user: { id: getGuestId(), name: getUserName() }
       })
     })
-    const data = await resp.json()
+    const data = await resp.json().catch(function(){ return {} })
 
     const msgIndex = msgs.value.findIndex(m => m.id === imgMsgId)
     if(msgIndex === -1) return
 
-    if(data.error === 'limit'){
-      /* исчерпан дневной лимит генераций: говорим словами бэкенда и добавляем
-         подсказку про чат. ВАЖНО: needAuth здесь НЕ трогаем — лимит картинок
-         не должен блокировать общение с героями */
+    if(resp.status === 401){
+      /* бэкенд просит войти: приглашение вместо сырого кода ошибки */
+      needAuth.value = true
+      msgs.value[msgIndex].text = data.message || 'Чтобы Художник нарисовал твой арт, войди или создай аккаунт ✨'
+    }else if(data.error === 'limit'){
+      /* исчерпан лимит генераций. ВАЖНО: needAuth здесь НЕ трогаем — лимит
+         картинок не должен блокировать общение с героями */
       const left = (msgLimit.value !== null && msgUsed.value !== null)
         ? Math.max(0, msgLimit.value - msgUsed.value)
         : null
-      let msg = data.message || 'Лимит генераций на сегодня исчерпан 🎨'
+      let msg = data.message || 'Лимит генераций исчерпан 🎨'
       if(left !== null && left > 0){
         msg += ' Но ты можешь болтать с героями — осталось ' + left + ' сообщений ✨'
       }
@@ -285,7 +335,8 @@ function openHeroNow(key, hero, now){
   localStorage.setItem('angelLastHero', key)
   confirmVisible.value = false
   chatOpen.value = true
-  /* узнаёт возвращение: прошло больше суток */
+  /* узнаёт возвращение: прошло больше суток.
+     Приветствие — meta: не пишется в историю, поэтому не дублируется */
   if(msgs.value.length === 0){
     addAi(hero.greet[timeOfDay()])
   }else{
@@ -343,7 +394,7 @@ function confirmNo(){
 const counterText = computed(function(){
   if(msgLimit.value !== null && msgUsed.value !== null){
     const left = Math.max(0, msgLimit.value - msgUsed.value)
-    if(left === 0) return 'Лимит на сегодня исчерпан 🌙'
+    if(left === 0) return 'Лимит на этот период исчерпан 🌙'
     return 'осталось ' + left + ' из ' + msgLimit.value + ' ✨'
   }
   return ''
@@ -400,7 +451,7 @@ function onInputBlur(){
   }
 }
 
-/* ===== ОТПРАВКА: сначала лимит, затем проверка на «нарисуй», потом облако ===== */
+/* ===== ОТПРАВКА: сначала проверка «нарисуй», затем облако ===== */
 function send(){
   if(needAuth.value) return
   const text = draft.value.trim()
