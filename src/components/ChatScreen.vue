@@ -18,8 +18,8 @@ const {
   onReact, clearReact, onBubbleTouch, onInputBlur
 } = useChat()
 
-/* озвучка: кнопка-тумблер рядом с «Отправить» */
-const { isSpeakingEnabled, toggle: toggleSpeech } = useSpeech()
+/* озвучка: кнопка-тумблер рядом с «Отправить» + демо-голос героя в шапке */
+const { isSpeakingEnabled, toggle: toggleSpeech, speakDemo, currentKey, playing } = useSpeech()
 
 // 2. Переменная для управления видимостью панели
 const showArtistPanel = ref(false)
@@ -45,6 +45,13 @@ onMounted(function(){
         <span id="chatName">{{ currentHero.name }}</span>
         <span class="mood-dot" id="chatMood" :class="moodClassOf(currentHeroKey)"></span>
       </div>
+
+      <!-- демо-голос текущего героя: бесплатный статичный mp3 -->
+      <button class="voice-demo-btn" :class="{ active: playing && currentKey === currentHeroKey }"
+        :title="'Послушать голос: ' + currentHero.name"
+        @click="speakDemo(currentHeroKey)">
+        🎙
+      </button>
 
       <!-- мини-переключатель героев: текущий подсвечен, остальные зовут к себе -->
       <div class="hero-switch">
@@ -266,5 +273,32 @@ onMounted(function(){
   background: rgba(255, 214, 150, 0.22);
   border-color: rgba(255, 214, 150, 0.55);
   box-shadow: 0 0 14px rgba(255, 214, 150, 0.35);
+}
+
+/* кнопка прослушивания голоса героя в шапке чата */
+.voice-demo-btn{
+  width: 38px;
+  height: 38px;
+  border-radius: 50%;
+  border: 1.5px solid rgba(255, 255, 255, 0.18);
+  background: rgba(255, 255, 255, 0.06);
+  font-size: 17px;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  transition: transform 0.25s ease, border-color 0.25s ease, background 0.25s ease;
+  opacity: 0.65;
+  flex-shrink: 0;
+}
+.voice-demo-btn:hover{
+  transform: translateY(-2px);
+  opacity: 1;
+}
+.voice-demo-btn.active{
+  opacity: 1;
+  border-color: rgba(160, 160, 255, 0.7);
+  background: rgba(120, 120, 255, 0.18);
+  box-shadow: 0 0 14px rgba(140, 150, 255, 0.35);
 }
 </style>

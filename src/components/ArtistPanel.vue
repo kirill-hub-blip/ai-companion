@@ -1,7 +1,7 @@
 <script setup>
 import { ref, onMounted } from 'vue'
 import { token } from '../composables/useAuth'
-import { getGuestId, getUserName, msgUsed, msgLimit } from '../composables/useChat'
+import { needAuth, getGuestId, getUserName, msgUsed, msgLimit } from '../composables/useChat'
 
 const FUNCTION_URL = 'https://functions.yandexcloud.net/d4eo0p10hapbjti5sncs'
 
@@ -49,6 +49,8 @@ async function loadHistory(){
         user: { id: getGuestId(), name: getUserName() }
       })
     })
+    /* анонима бэкенд встречает 401 — просто не показываем историю, без ошибок */
+    if(resp.status === 401) return
     const data = await resp.json()
     if(data.items){
       history.value = data.items.map(function(item){
@@ -82,10 +84,22 @@ async function generate(){
         user: { id: getGuestId(), name: getUserName() }
       })
     })
-    const data = await resp.json()
+    const data = await resp.json().catch(function(){ return {} })
+
+    /* бэкенд просит войти: мягкое приглашение вместо сырого кода */
+    if(resp.status === 401 || data.error === 'auth_required'){
+      needAuth.value = true
+      errorMsg.value = data.message || 'Чтобы Художник нарисовал твой арт, войди или создай аккаунт ✨'
+      return
+    }
 
     if(data.error === 'limit'){
       errorMsg.value = limitMessage(data.message)
+      /* у гостя лимит 0 — кнопка гаснет, чтобы не дёргать функцию зря */
+      if(data.limit === 0){
+        limitLeft.value = 0
+        limitMax.value = 0
+      }
     }else if(data.image_url){
       imageUrl.value = data.image_url
       if(data.limit !== undefined && data.used !== undefined){
@@ -122,6 +136,7 @@ async function loadImageForCard(item){
         user: { id: getGuestId(), name: getUserName() }
       })
     })
+    if(resp.status === 401){ needAuth.value = true; return }
     const data = await resp.json()
     if(data.image_url) item.image_url = data.image_url
   }catch(e){
